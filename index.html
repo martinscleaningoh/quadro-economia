@@ -25,8 +25,21 @@
   .search button { padding: 11px 16px; font-size: 15px; font-weight: 700; border: none; border-radius: 10px; background: #1c2733; color: #fff; cursor: pointer; }
   .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
   .sq { aspect-ratio: 1; border: 1.5px solid #cfd8df; background: #fff; border-radius: 10px; font-size: 17px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent; }
-  .sq.done { background: #1e9e4a; border-color: #1e9e4a; color: #fff; font-size: 20px; }
+  .sq.done { color: #fff; font-size: 20px; }
+  .sq.done-liliane { background: #d63a2f; border-color: #d63a2f; }
+  .sq.done-gabriel { background: #1e9e4a; border-color: #1e9e4a; }
   .sq.flash { outline: 3px solid #f5b301; }
+  .perperson { display: flex; gap: 10px; }
+  .perperson .pp { flex: 1; text-align: center; padding: 10px 6px; border-radius: 10px; }
+  .perperson .pp-liliane { background: #fdecea; }
+  .perperson .pp-gabriel { background: #e8f7ee; }
+  .perperson .pp-name { font-weight: 700; font-size: 15px; }
+  .perperson .pp-liliane .pp-name { color: #b02a20; }
+  .perperson .pp-gabriel .pp-name { color: #146c33; }
+  .perperson .pp-amount { font-size: 20px; font-weight: 800; margin: 2px 0; }
+  .perperson .pp-count { font-size: 12px; color: #5b6b7a; }
+  .legend { display: flex; gap: 16px; justify-content: center; font-size: 13px; color: #3c4a57; margin-top: 10px; }
+  .legend .dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; }
   .recent h2 { font-size: 16px; margin-bottom: 8px; }
   .recent ul { list-style: none; font-size: 14px; }
   .recent li { padding: 6px 0; border-bottom: 1px solid #eef1f4; display: flex; justify-content: space-between; }
@@ -46,6 +59,25 @@
     <div class="total-label">total guardado</div>
     <div class="bar"><div id="barfill"></div></div>
     <div class="row"><span id="pct">0%</span><span id="left">Falta $125,250</span></div>
+  </div>
+
+  <div class="card">
+    <div class="perperson">
+      <div class="pp pp-liliane">
+        <div class="pp-name">Liliane</div>
+        <div class="pp-amount" id="pp-liliane-amount">$0</div>
+        <div class="pp-count" id="pp-liliane-count">0 depósitos</div>
+      </div>
+      <div class="pp pp-gabriel">
+        <div class="pp-name">Gabriel</div>
+        <div class="pp-amount" id="pp-gabriel-amount">$0</div>
+        <div class="pp-count" id="pp-gabriel-count">0 depósitos</div>
+      </div>
+    </div>
+    <div class="legend">
+      <span><span class="dot" style="background:#d63a2f"></span>Liliane</span>
+      <span><span class="dot" style="background:#1e9e4a"></span>Gabriel</span>
+    </div>
   </div>
 
   <div class="card">
@@ -110,12 +142,23 @@ for (let i = 1; i <= 500; i++){
 
 function render(){
   let sum = 0;
+  const per = { "Liliane": { sum: 0, count: 0 }, "Gabriel": { sum: 0, count: 0 } };
   for (let i = 1; i <= 500; i++){
-    const done = !!marks[i];
-    if (done) sum += i;
+    const m = marks[i];
+    const done = !!m;
+    if (done){
+      sum += i;
+      if (per[m.by]){ per[m.by].sum += i; per[m.by].count++; }
+    }
     cells[i].classList.toggle("done", done);
+    cells[i].classList.toggle("done-liliane", done && m.by === "Liliane");
+    cells[i].classList.toggle("done-gabriel", done && m.by === "Gabriel");
     cells[i].textContent = done ? "✕" : i;
   }
+  document.getElementById("pp-liliane-amount").textContent = fmt(per["Liliane"].sum);
+  document.getElementById("pp-liliane-count").textContent = per["Liliane"].count + (per["Liliane"].count === 1 ? " depósito" : " depósitos");
+  document.getElementById("pp-gabriel-amount").textContent = fmt(per["Gabriel"].sum);
+  document.getElementById("pp-gabriel-count").textContent = per["Gabriel"].count + (per["Gabriel"].count === 1 ? " depósito" : " depósitos");
   document.getElementById("total").textContent = fmt(sum);
   document.getElementById("left").textContent = "Falta " + fmt(TOTAL_BOARD - sum);
   const pct = Math.round(sum / TOTAL_BOARD * 100);
