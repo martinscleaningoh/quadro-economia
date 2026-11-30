@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quadro de Economia — Liliane e Gabriel</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f6f8; color: #1c2733; padding: 16px 12px 40px; }
+  .wrap { max-width: 560px; margin: 0 auto; }
+  h1 { font-size: 22px; text-align: center; margin-bottom: 4px; }
+  .sub { text-align: center; color: #5b6b7a; font-size: 14px; margin-bottom: 16px; }
+  .card { background: #fff; border-radius: 14px; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 14px; }
+  .total { font-size: 30px; font-weight: 800; color: #1e9e4a; text-align: center; }
+  .total-label { text-align: center; color: #5b6b7a; font-size: 13px; margin-bottom: 10px; }
+  .bar { height: 12px; background: #e6ebef; border-radius: 8px; overflow: hidden; margin-bottom: 8px; }
+  .bar > div { height: 100%; background: #1e9e4a; width: 0%; transition: width .4s; }
+  .row { display: flex; justify-content: space-between; font-size: 14px; color: #3c4a57; }
+  .who-label { font-size: 14px; font-weight: 600; margin-bottom: 8px; text-align: center; }
+  .who { display: flex; gap: 10px; }
+  .who button { flex: 1; padding: 12px; font-size: 16px; font-weight: 700; border: 2px solid #cfd8df; background: #fff; border-radius: 10px; cursor: pointer; }
+  .who button.on { border-color: #1e9e4a; background: #e8f7ee; color: #146c33; }
+  .search { display: flex; gap: 8px; margin-bottom: 12px; }
+  .search input { flex: 1; padding: 11px; font-size: 16px; border: 1.5px solid #cfd8df; border-radius: 10px; }
+  .search button { padding: 11px 16px; font-size: 15px; font-weight: 700; border: none; border-radius: 10px; background: #1c2733; color: #fff; cursor: pointer; }
+  .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .sq { aspect-ratio: 1; border: 1.5px solid #cfd8df; background: #fff; border-radius: 10px; font-size: 17px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent; }
+  .sq.done { background: #1e9e4a; border-color: #1e9e4a; color: #fff; font-size: 20px; }
+  .sq.flash { outline: 3px solid #f5b301; }
+  .recent h2 { font-size: 16px; margin-bottom: 8px; }
+  .recent ul { list-style: none; font-size: 14px; }
+  .recent li { padding: 6px 0; border-bottom: 1px solid #eef1f4; display: flex; justify-content: space-between; }
+  .recent li:last-child { border-bottom: none; }
+  .recent .when { color: #8494a3; font-size: 12px; }
+  .empty { color: #8494a3; font-size: 14px; }
+  .status { text-align: center; font-size: 12px; color: #8494a3; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Quadro de Economia</h1>
+  <div class="sub">Liliane e Gabriel — de 1 a 500</div>
+
+  <div class="card">
+    <div class="total" id="total">$0</div>
+    <div class="total-label">total guardado</div>
+    <div class="bar"><div id="barfill"></div></div>
+    <div class="row"><span id="pct">0%</span><span id="left">Falta $125,250</span></div>
+  </div>
+
+  <div class="card">
+    <div class="who-label">Quem está marcando?</div>
+    <div class="who">
+      <button id="who-liliane" onclick="setWho('Liliane')">Liliane</button>
+      <button id="who-gabriel" onclick="setWho('Gabriel')">Gabriel</button>
+    </div>
+  </div>
+
+  <div class="search">
+    <input id="jump" type="number" inputmode="numeric" placeholder="Ir para o número...">
+    <button onclick="jumpTo()">Ir</button>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="card recent" style="margin-top:14px">
+    <h2>Depósitos recentes</h2>
+    <ul id="recent"><li class="empty">Nenhum depósito ainda.</li></ul>
+  </div>
+
+  <div class="status" id="status">Carregando...</div>
+</div>
+
+<script>
+const SB_URL = "https://osiakvwanorztiovqoos.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9zaWFrdndhbm9yenRpb3Zxb29zIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzkxOTgsImV4cCI6MjExMTY1NTE5OH0._r2STQjqa8i5kugZAfhzrxUazBnU4VjsSkaXkowVI18";
+const TOTAL_BOARD = 125250;
+let marks = {};   // { "150": {by:"Gabriel", at: 1733000000000} }
+let who = localStorage.getItem("quadro_who") || "";
+
+function fmt(n){ return "$" + n.toLocaleString("en-US"); }
+
+function headers(extra){
+  return Object.assign({
+    "apikey": SB_KEY,
+    "Authorization": "Bearer " + SB_KEY,
+    "Content-Type": "application/json"
+  }, extra || {});
+}
+
+function setWho(name){
+  who = name;
+  localStorage.setItem("quadro_who", name);
+  document.getElementById("who-liliane").classList.toggle("on", name === "Liliane");
+  document.getElementById("who-gabriel").classList.toggle("on", name === "Gabriel");
+}
+if (who) setWho(who);
+
+const grid = document.getElementById("grid");
+const cells = {};
+for (let i = 1; i <= 500; i++){
+  const b = document.createElement("button");
+  b.className = "sq";
+  b.textContent = i;
+  b.id = "sq-" + i;
+  b.onclick = () => toggle(i);
+  grid.appendChild(b);
+  cells[i] = b;
+}
+
+function render(){
+  let sum = 0;
+  for (let i = 1; i <= 500; i++){
+    const done = !!marks[i];
+    if (done) sum += i;
+    cells[i].classList.toggle("done", done);
+    cells[i].textContent = done ? "✕" : i;
+  }
+  document.getElementById("total").textContent = fmt(sum);
+  document.getElementById("left").textContent = "Falta " + fmt(TOTAL_BOARD - sum);
+  const pct = Math.round(sum / TOTAL_BOARD * 100);
+  document.getElementById("pct").textContent = pct + "%";
+  document.getElementById("barfill").style.width = pct + "%";
+
+  const list = Object.keys(marks)
+    .map(n => ({ n: +n, by: marks[n].by || "", at: marks[n].at || 0 }))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 12);
+  const ul = document.getElementById("recent");
+  if (!list.length){ ul.innerHTML = '<li class="empty">Nenhum depósito ainda.</li>'; return; }
+  ul.innerHTML = list.map(m => {
+    const d = new Date(m.at);
+    const when = d.toLocaleDateString("pt-BR", {day:"2-digit", month:"2-digit"}) + " " +
+                 d.toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"});
+    return `<li><span><strong>${m.by || "?"}</strong> marcou o ${m.n} (${fmt(m.n)})</span><span class="when">${when}</span></li>`;
+  }).join("");
+}
+
+async function load(){
+  try {
+    const r = await fetch(SB_URL + "/rest/v1/marks?select=n,by,at", { headers: headers() });
+    const rows = await r.json();
+    marks = {};
+    (rows || []).forEach(row => { marks[row.n] = { by: row.by, at: Number(row.at) }; });
+    render();
+    document.getElementById("status").textContent = "Atualizado agora";
+  } catch(e){
+    document.getElementById("status").textContent = "Sem conexão — tentando de novo...";
+  }
+}
+
+async function toggle(n){
+  if (!who){ alert("Primeiro toca no seu nome: Liliane ou Gabriel."); return; }
+  const wasDone = !!marks[n];
+  // optimistic update
+  if (wasDone) delete marks[n]; else marks[n] = { by: who, at: Date.now() };
+  render();
+  try {
+    if (wasDone){
+      await fetch(SB_URL + "/rest/v1/marks?n=eq." + n, { method: "DELETE", headers: headers() });
+    } else {
+      await fetch(SB_URL + "/rest/v1/marks", {
+        method: "POST",
+        headers: headers({ "Prefer": "resolution=merge-duplicates" }),
+        body: JSON.stringify({ n: n, by: marks[n].by, at: marks[n].at })
+      });
+    }
+    load();
+  } catch(e){
+    document.getElementById("status").textContent = "Erro ao salvar — confere a internet.";
+    load();
+  }
+}
+
+function jumpTo(){
+  const v = parseInt(document.getElementById("jump").value, 10);
+  if (!v || v < 1 || v > 500) return;
+  const el = cells[v];
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.classList.add("flash");
+  setTimeout(() => el.classList.remove("flash"), 1600);
+}
+
+load();
+setInterval(load, 10000);
+</script>
+</body>
+</html>
