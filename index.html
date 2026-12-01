@@ -46,7 +46,10 @@
   .recent li:last-child { border-bottom: none; }
   .recent .when { color: #8494a3; font-size: 12px; }
   .empty { color: #8494a3; font-size: 14px; }
-  .status { text-align: center; font-size: 12px; color: #8494a3; margin-top: 10px; }
+  .status { text-align: center; font-size: 13px; color: #8494a3; margin-top: 10px; min-height: 18px; }
+  .status.ok { color: #1e9e4a; font-weight: 700; }
+  .savebtn { display: block; width: 100%; margin-top: 10px; padding: 13px; font-size: 16px; font-weight: 700; border: none; border-radius: 10px; background: #1e9e4a; color: #fff; cursor: pointer; }
+  .savebtn:active { background: #177a3a; }
 </style>
 </head>
 <body>
@@ -101,6 +104,7 @@
   </div>
 
   <div class="status" id="status">Carregando...</div>
+  <button class="savebtn" onclick="saveNow()">Salvar</button>
 </div>
 
 <script>
@@ -179,16 +183,56 @@ function render(){
   }).join("");
 }
 
+function setStatus(text, ok){
+  const el = document.getElementById("status");
+  el.textContent = text;
+  el.classList.toggle("ok", !!ok);
+}
+
+function cacheMarks(){
+  try { localStorage.setItem("quadro_marks_cache", JSON.stringify(marks)); } catch(e){}
+}
+
 async function load(){
+  // Mostra o que estava salvo no celular enquanto busca o atual
+  try {
+    const cached = JSON.parse(localStorage.getItem("quadro_marks_cache") || "{}");
+    if (Object.keys(cached).length && !Object.keys(marks).length){ marks = cached; render(); }
+  } catch(e){}
   try {
     const r = await fetch(SB_URL + "/rest/v1/marks?select=n,by,at", { headers: headers() });
     const rows = await r.json();
     marks = {};
     (rows || []).forEach(row => { marks[row.n] = { by: row.by, at: Number(row.at) }; });
     render();
-    document.getElementById("status").textContent = "Atualizado agora";
+    cacheMarks();
+    setStatus("Salvo ✓", true);
   } catch(e){
-    document.getElementById("status").textContent = "Sem conexão — tentando de novo...";
+    setStatus("Sem conexão — tentando de novo...");
+  }
+}
+
+async function sendMark(n, wasDone, attempt){
+  attempt = attempt || 1;
+  try {
+    let r;
+    if (wasDone){
+      r = await fetch(SB_URL + "/rest/v1/marks?n=eq." + n, { method: "DELETE", headers: headers() });
+    } else {
+      r = await fetch(SB_URL + "/rest/v1/marks", {
+        method: "POST",
+        headers: headers({ "Prefer": "resolution=merge-duplicates" }),
+        body: JSON.stringify({ n: n, by: marks[n].by, at: marks[n].at })
+      });
+    }
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return true;
+  } catch(e){
+    if (attempt < 3){
+      await new Promise(res => setTimeout(res, 800 * attempt));
+      return sendMark(n, wasDone, attempt + 1);
+    }
+    return false;
   }
 }
 
@@ -198,21 +242,28 @@ async function toggle(n){
   // optimistic update
   if (wasDone) delete marks[n]; else marks[n] = { by: who, at: Date.now() };
   render();
-  try {
-    if (wasDone){
-      await fetch(SB_URL + "/rest/v1/marks?n=eq." + n, { method: "DELETE", headers: headers() });
-    } else {
-      await fetch(SB_URL + "/rest/v1/marks", {
-        method: "POST",
-        headers: headers({ "Prefer": "resolution=merge-duplicates" }),
-        body: JSON.stringify({ n: n, by: marks[n].by, at: marks[n].at })
-      });
-    }
+  cacheMarks();
+  setStatus("Salvando...");
+  const ok = await sendMark(n, wasDone);
+  if (ok){
+    setStatus("Salvo ✓", true);
     load();
-  } catch(e){
-    document.getElementById("status").textContent = "Erro ao salvar — confere a internet.";
-    load();
+  } else {
+    setStatus("Não salvou — toca em Salvar pra tentar de novo.");
   }
+}
+
+async function saveNow(){
+  setStatus("Salvando...");
+  // Reenvia tudo que está marcado neste celular e recarrega do servidor
+  const nums = Object.keys(marks);
+  let allOk = true;
+  for (const n of nums){
+    const ok = await sendMark(+n, false);
+    if (!ok) allOk = false;
+  }
+  await load();
+  if (allOk) setStatus("Salvo ✓", true);
 }
 
 function jumpTo(){
