@@ -238,7 +238,12 @@ async function sendMark(n, wasDone, attempt){
 
 async function toggle(n){
   if (!who){ alert("Primeiro toca no seu nome: Liliane ou Gabriel."); return; }
-  const wasDone = !!marks[n];
+  const existing = marks[n];
+  if (existing && existing.by !== who){
+    setStatus("O número " + n + " já é " + (existing.by === "Liliane" ? "da Liliane" : "do Gabriel") + " — não dá pra trocar.");
+    return;
+  }
+  const wasDone = !!existing;
   // optimistic update
   if (wasDone) delete marks[n]; else marks[n] = { by: who, at: Date.now() };
   render();
